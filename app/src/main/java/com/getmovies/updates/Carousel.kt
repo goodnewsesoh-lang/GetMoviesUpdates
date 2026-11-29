@@ -22,6 +22,7 @@ class Carousel(private val c: Context) : LinearLayout(c) {
     private val dots = Ui.row(c)
     private var count = 0
     private var shown = ""
+    private var marked = -1
 
     @SuppressLint("ClickableViewAccessibility")
     private inner class Snap : HorizontalScrollView(c) {
@@ -83,12 +84,17 @@ class Carousel(private val c: Context) : LinearLayout(c) {
             dots.addView(View(c))
         }
         scroller.scrollTo(0, 0)
+        marked = -1
         mark(0)
     }
 
     private fun mark(page: Int) {
+        val current = page.coerceIn(0, maxOf(0, count - 1))
+        // Redraw the dots only when the card changes, so sliding stays smooth.
+        if (current == marked) return
+        marked = current
         for (i in 0 until dots.childCount) {
-            val on = i == page.coerceIn(0, maxOf(0, count - 1))
+            val on = i == current
             val dot = dots.getChildAt(i)
             dot.background = Ui.shape(if (on) Palette.primary else Palette.surface, 4, c)
             dot.layoutParams = LinearLayout.LayoutParams(c.dp(if (on) 18 else 7), c.dp(7)).apply {

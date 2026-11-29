@@ -105,6 +105,8 @@ class DiscoverScreen(private val a: MainActivity) : Screen {
     )
 
     init {
+        // Stops the keyboard opening until the search box is tapped.
+        view.isFocusableInTouchMode = true
         val bar = Ui.row(a)
         bar.setPadding(a.dp(16), a.dp(10), a.dp(16), 0)
         bar.addView(Ui.circle(a, R.drawable.ic_back, "Back") { a.showTab(0) })
