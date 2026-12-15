@@ -20,7 +20,8 @@ class MainActivity : Activity() {
 
     private val tabs = listOf(
         "Home" to R.drawable.ic_home, "Discover" to R.drawable.ic_discover,
-        "Saved" to R.drawable.ic_bookmark, "Settings" to R.drawable.ic_settings
+        "Trends" to R.drawable.ic_trends, "Saved" to R.drawable.ic_bookmark,
+        "Settings" to R.drawable.ic_settings
     )
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -72,8 +73,9 @@ class MainActivity : Activity() {
     private fun screen(index: Int): Screen = screens.getOrPut(index) {
         when (index) {
             1 -> DiscoverScreen(this)
-            2 -> SavedScreen(this)
-            3 -> SettingsScreen(this)
+            2 -> TrendsScreen(this)
+            3 -> SavedScreen(this)
+            4 -> SettingsScreen(this)
             else -> HomeScreen(this)
         }
     }
@@ -99,15 +101,15 @@ class MainActivity : Activity() {
             val pill = Ui.row(this)
             pill.gravity = Gravity.CENTER
             pill.background = Ui.touchable(if (on) Palette.primary else Color.TRANSPARENT, 24, this)
-            pill.setPadding(dp(if (on) 16 else 12), dp(11), dp(if (on) 16 else 12), dp(11))
+            pill.setPadding(dp(if (on) 12 else 10), dp(11), dp(if (on) 12 else 10), dp(11))
             pill.addView(Ui.icon(this, icon, if (on) Color.WHITE else Palette.muted),
                 LinearLayout.LayoutParams(dp(22), dp(22)))
-            if (on) pill.addView(Ui.lines(Ui.text(this, name, 13f, Color.WHITE, true), 1),
+            if (on) pill.addView(Ui.lines(Ui.text(this, name, 12.5f, Color.WHITE, true), 1),
                 Ui.params(this, WRAP, left = 7))
             pill.contentDescription = name
             pill.setOnClickListener { showTab(i) }
             holder.addView(pill, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.CENTER))
-            nav.addView(holder, Ui.params(this, 0, WRAP, if (on) 1.6f else 1f))
+            nav.addView(holder, Ui.params(this, 0, WRAP, if (on) 1.9f else 1f))
         }
     }
 
@@ -131,8 +133,8 @@ class MainActivity : Activity() {
             when (i) {
                 0 -> websites()
                 1 -> refresh()
-                2 -> showTab(3)
-                else -> showTab(2)
+                2 -> showTab(4)
+                else -> showTab(3)
             }
         }.show()
     }

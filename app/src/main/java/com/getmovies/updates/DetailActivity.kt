@@ -18,6 +18,9 @@ class DetailActivity : Activity() {
     private lateinit var item: Item
     private var details: Tmdb.Details? = null
     private var trailer = ""
+    private var kindOverride = ""
+    private var working = false
+    private lateinit var summaryBox: LinearLayout
 
     private lateinit var bookmark: ImageView
     private lateinit var bar: LinearLayout
@@ -36,6 +39,7 @@ class DetailActivity : Activity() {
             return
         }
         item = found
+        kindOverride = intent.getStringExtra("kind") ?: ""
         if (item.videoId.isNotEmpty()) trailer = item.link
 
         // Let the picture run up behind the status bar.
@@ -61,6 +65,7 @@ class DetailActivity : Activity() {
         root.addView(bar)
         setContentView(root)
         drawBar()
+        drawSummary()
         drawExtras()
         if (item.isTmdb) loadDetails()
     }
@@ -78,7 +83,7 @@ class DetailActivity : Activity() {
         frame.addView(shade, FrameLayout.LayoutParams(MATCH, MATCH))
         val words = Ui.column(this)
         words.setPadding(dp(20), 0, dp(20), dp(46))
-        words.addView(Ui.badge(this, Tag.label(item.kind)), Ui.params(this, WRAP))
+        words.addView(Ui.badge(this, Tag.label(kind())), Ui.params(this, WRAP))
         words.addView(Ui.lines(Ui.text(this, item.title, 22f, Color.WHITE, true), 5), Ui.params(this, top = 10))
         words.addView(Ui.text(this, "${Ui.category(item)}  •  ${Ui.whenText(item)}", 12f, 0xDDFFFFFF.toInt()),
             Ui.params(this, top = 8))
@@ -123,6 +128,8 @@ class DetailActivity : Activity() {
         sheet.addView(summary, Ui.params(this, top = 14))
         facts = Ui.column(this)
         sheet.addView(facts)
+        summaryBox = Ui.column(this)
+        sheet.addView(summaryBox, Ui.params(this, top = 14))
         extras = Ui.column(this)
         sheet.addView(extras, Ui.params(this, top = 8))
         return sheet
@@ -202,7 +209,112 @@ class DetailActivity : Activity() {
         bar.addView(box, Ui.params(this, 0, WRAP, 1f, left = 4, right = 4))
     }
 
-    private fun text() = Actions.compose(this, item, details, trailer)
+    private fun text() =
+        Actions.compose(this, item, details, trailer, Store.kept(item.id)?.summary ?: "")
+
+    private fun kind(): String = kindOverride.ifEmpty { item.kind }
+
+    private fun drawSummary() {
+        summaryBox.removeAllViews()
+        val label = Summarizer.label(kind())
+        val kept = Store.kept(item.id)
+        val summary = kept?.summary ?: ""
+        if (summary.isEmpty()) {
+            if (working) {
+                summaryBox.addView(Ui.text(this, "Making the summary…", 14f, Palette.muted))
+            } else {
+                summaryBox.addView(Ui.button(this, "Get " + label.lowercase(java.util.Locale.US)) { summarize() })
+            }
+            return
+        }
+        val card = Ui.column(this)
+        card.background = Ui.shape(Palette.surface, 18, this)
+        card.setPadding(dp(16), dp(14), dp(16), dp(14))
+        val head = Ui.row(this)
+        head.addView(Ui.text(this, kept?.summaryLabel?.ifEmpty { label } ?: label, 15f, Palette.accentText, true),
+            Ui.params(this, 0, WRAP, 1f))
+        head.addView(Ui.text(this, Ui.ago(kept?.summarized ?: 0L), 11.5f, Palette.muted))
+        card.addView(head)
+        val body = Ui.text(this, summary, 15f)
+        body.setLineSpacing(0f, 1.3f)
+        body.setTextIsSelectable(true)
+        card.addView(body, Ui.params(this, top = 8))
+        card.addView(Ui.text(this, "Copy and WhatsApp below now use this summary.", 11.5f, Palette.muted),
+            Ui.params(this, top = 8))
+        val row = Ui.row(this)
+        val buttons = listOf<Pair<String, () -> Unit>>(
+            "Copy" to { Actions.copy(this, summary) },
+            "Edit" to { editSummary(summary) },
+            "Redo" to { summarize() },
+            "Delete" to { deleteSummary() }
+        )
+        for ((name, click) in buttons) {
+            val b = Ui.button(this, name, false, click)
+            b.setPadding(dp(4), dp(10), dp(4), dp(10))
+            row.addView(b, Ui.params(this, 0, WRAP, 1f, left = 3, right = 3))
+        }
+        card.addView(row, Ui.params(this, top = 12))
+        summaryBox.addView(card)
+        if (working) summaryBox.addView(Ui.text(this, "Making a new summary…", 12.5f, Palette.muted),
+            Ui.params(this, top = 8))
+    }
+
+    private fun summarize() {
+        if (working) return
+        working = true
+        drawSummary()
+        val c = applicationContext
+        val label = Summarizer.label(kind())
+        val chosen = kind()
+        thread {
+            val result = try {
+                Summarizer.summarize(c, item, details, chosen)
+            } catch (_: Exception) {
+                null
+            }
+            runOnUiThread {
+                working = false
+                if (result == null || result.text.isBlank()) {
+                    Actions.toast(c, "Couldn't make a summary. Check your connection and try again.")
+                } else {
+                    Store.change(item) {
+                        it.copy(summary = result.text, summaryLabel = label, summarized = System.currentTimeMillis())
+                    }
+                    if (!result.full) {
+                        Actions.toast(c, "The full story couldn't be opened, so this summary uses the short description.")
+                    }
+                }
+                if (!isDestroyed) drawSummary()
+            }
+        }
+    }
+
+    private fun editSummary(current: String) {
+        val input = android.widget.EditText(Ui.dialog(this).context)
+        input.setText(current)
+        input.minLines = 5
+        input.gravity = Gravity.TOP
+        Ui.dialog(this).setTitle("Edit summary").setView(input)
+            .setPositiveButton("Save") { _, _ ->
+                val text = input.text.toString().trim()
+                if (text.isNotEmpty()) {
+                    Store.change(item) { it.copy(summary = text) }
+                    drawSummary()
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun deleteSummary() {
+        Ui.dialog(this).setMessage("Delete this summary?")
+            .setPositiveButton("Delete") { _, _ ->
+                Store.change(item) { it.copy(summary = "", summaryLabel = "", summarized = 0) }
+                drawSummary()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
 
     /** Movie database titles have two pictures: the poster and a wide scene. */
     private fun choosePicture(title: String, use: (String) -> Unit) {

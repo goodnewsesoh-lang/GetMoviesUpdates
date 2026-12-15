@@ -221,7 +221,10 @@ class SavedScreen(private val a: MainActivity) : Screen {
     init {
         view.addView(Ui.text(a, "Saved", 28f, bold = true), Ui.params(a, left = 16, top = 18))
         chips.setPadding(a.dp(16), a.dp(12), a.dp(8), a.dp(8))
-        view.addView(chips)
+        val chipScroll = HorizontalScrollView(a)
+        chipScroll.isHorizontalScrollBarEnabled = false
+        chipScroll.addView(chips)
+        view.addView(chipScroll)
         val body = FrameLayout(a)
         body.addView(list, FrameLayout.LayoutParams(MATCH, MATCH))
         body.addView(empty)
@@ -231,7 +234,7 @@ class SavedScreen(private val a: MainActivity) : Screen {
 
     override fun render() {
         chips.removeAllViews()
-        for (name in listOf("Saved", "Reminders", "Posted")) {
+        for (name in listOf("Saved", "Summaries", "Reminders", "Posted")) {
             chips.addView(Ui.chip(a, name, name == chosen) {
                 chosen = name
                 render()
@@ -239,14 +242,17 @@ class SavedScreen(private val a: MainActivity) : Screen {
         }
         val items = Store.keptList().filter {
             when (chosen) {
+                "Summaries" -> it.summary.isNotEmpty()
                 "Reminders" -> it.remind
                 "Posted" -> it.posted
                 else -> it.saved
             }
-        }.map { it.item }
+        }.let { list -> if (chosen == "Summaries") list.sortedByDescending { it.summarized } else list }
+            .map { it.item }
         adapter.show(if (chosen == "Reminders") items.sortedBy { it.releaseDate } else items)
         empty.visibility = if (items.isEmpty()) View.VISIBLE else View.GONE
         empty.text = when (chosen) {
+            "Summaries" -> "Open an update and tap the summary button. Your summaries are kept here."
             "Reminders" -> "Open an upcoming title and tap \"Remind me\"."
             "Posted" -> "Updates you mark as posted appear here."
             else -> "Tap the bookmark on an update to keep it here."

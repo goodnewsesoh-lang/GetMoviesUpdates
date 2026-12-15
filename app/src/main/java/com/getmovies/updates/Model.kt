@@ -44,7 +44,9 @@ data class Item(
     val tmdbType: String = "",
     val tmdbId: Long = 0,
     val releaseDate: String = "",
-    val videoId: String = ""
+    val videoId: String = "",
+    val rank: Int = 0,
+    val popularity: Double = 0.0
 ) {
     val isTmdb: Boolean get() = tmdbId > 0
 
@@ -65,6 +67,8 @@ data class Item(
         .put("tmdbId", tmdbId)
         .put("release", releaseDate)
         .put("video", videoId)
+        .put("rank", rank)
+        .put("pop", popularity)
 
     companion object {
         fun fromJson(o: JSONObject): Item {
@@ -85,7 +89,9 @@ data class Item(
                 tmdbType = o.optString("tmdbType"),
                 tmdbId = o.optLong("tmdbId"),
                 releaseDate = o.optString("release"),
-                videoId = o.optString("video")
+                videoId = o.optString("video"),
+                rank = o.optInt("rank"),
+                popularity = o.optDouble("pop", 0.0)
             )
         }
     }
@@ -109,8 +115,8 @@ object Sources {
         Source("deadline_tv", "Deadline TV", "https://deadline.com/v/tv/feed/", Tag.SERIES),
         Source("thr_movies", "Hollywood Reporter Movies", "https://www.hollywoodreporter.com/c/movies/movie-news/feed/", Tag.MOVIE),
         Source("thr_tv", "Hollywood Reporter TV", "https://www.hollywoodreporter.com/c/tv/tv-news/feed/", Tag.SERIES),
-        Source("rotten", "Rotten Tomatoes", "https://editorial.rottentomatoes.com/feed/"),
-        Source("movieinsider", "Movie Insider", "https://www.movieinsider.com/rss", Tag.MOVIE),
+        Source("rotten", "Rotten Tomatoes", "https://editorial.rottentomatoes.com/feed"),
+        Source("movieinsider", "Movie Insider", "https://www.movieinsider.com/rss", Tag.MOVIE, onByDefault = false),
         Source("letterboxd", "Letterboxd", "https://letterboxd.com/crew/rss/", Tag.MOVIE),
         Source("disney", "Disney Company News", "https://thewaltdisneycompany.com/feed/", onByDefault = false),
         // For YouTube, the app looks up the channel's feed from its page the first time.

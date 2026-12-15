@@ -130,10 +130,21 @@ class SettingsScreen(private val a: MainActivity) : Screen {
         link(database, if (own) "Change or remove my TMDB key" else "Use a different TMDB key",
             if (own) "Using the key typed on this phone"
             else if (BuildConfig.TMDB_API_KEY.isNotEmpty()) "Using the key built into the app"
-            else "No key was built into this app") { askKey() }
+            else "No key was built into this app") {
+            askKey("TMDB key", "tmdb_key", "Paste your TMDB API key", "tmdb_time")
+        }
         val country = Prefs.country(a)
         link(database, "Country: " + (Prefs.COUNTRIES.firstOrNull { it.first == country }?.second ?: country),
             "Used for \"where to watch\"") { askCountry() }
+
+        val youtube = card("YouTube (trailer views)")
+        val hasYt = Prefs.str(a, "yt_key").isNotEmpty()
+        youtube.addView(Ui.text(a, "Status: " + (if (hasYt) Prefs.str(a, "status_youtube", "Not checked yet")
+        else "No key yet"), 13f), Ui.params(a, top = 8))
+        link(youtube, if (hasYt) "Change or remove my YouTube key" else "Add my YouTube key",
+            "Adds trailer views to the Trends scores. Free key from Google Cloud (YouTube Data API v3)") {
+            askKey("YouTube key", "yt_key", "Paste your YouTube API key", "yt_time")
+        }
 
         val sources = card("Sources")
         for (s in Sources.ALL) {
@@ -180,17 +191,17 @@ class SettingsScreen(private val a: MainActivity) : Screen {
         }
     }
 
-    private fun askKey() {
+    private fun askKey(title: String, pref: String, hint: String, reset: String) {
         val input = EditText(Ui.dialog(a).context)
-        input.hint = "Paste your TMDB API key"
+        input.hint = hint
         input.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
         fun use(key: String) {
-            if (key.isEmpty()) Prefs.remove(a, "tmdb_key") else Prefs.setStr(a, "tmdb_key", key)
-            Prefs.setLong(a, "tmdb_time", 0)
+            if (key.isEmpty()) Prefs.remove(a, pref) else Prefs.setStr(a, pref, key)
+            Prefs.setLong(a, reset, 0)
             a.refresh()
             render()
         }
-        Ui.dialog(a).setTitle("TMDB key").setView(input)
+        Ui.dialog(a).setTitle(title).setView(input)
             .setPositiveButton("Save") { _, _ ->
                 val key = input.text.toString().trim()
                 if (key.isNotEmpty()) use(key)

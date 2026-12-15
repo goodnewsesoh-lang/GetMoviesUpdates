@@ -39,7 +39,13 @@ class ItemAdapter(private val c: Context) : BaseAdapter() {
         h.title.text = item.title
         Ui.setInitial(h.initial, item.source)
         h.meta.text = "${item.source}  •  ${Ui.whenText(item)}"
-        h.posted.visibility = if (Store.isPosted(item.id)) View.VISIBLE else View.GONE
+        val k = Store.kept(item.id)
+        val flags = listOfNotNull(
+            if (k?.posted == true) "✓ Posted" else null,
+            if (k != null && k.summary.isNotEmpty()) "Summary saved" else null
+        ).joinToString("  •  ")
+        h.posted.text = flags
+        h.posted.visibility = if (flags.isEmpty()) View.GONE else View.VISIBLE
         return view
     }
 
@@ -71,8 +77,8 @@ class ItemAdapter(private val c: Context) : BaseAdapter() {
     }
 
     companion object {
-        fun open(c: Context, item: Item) {
-            c.startActivity(Intent(c, DetailActivity::class.java).putExtra("id", item.id))
+        fun open(c: Context, item: Item, kind: String = "") {
+            c.startActivity(Intent(c, DetailActivity::class.java).putExtra("id", item.id).putExtra("kind", kind))
         }
 
         /** A plain list with no divider lines that opens an update when tapped. */

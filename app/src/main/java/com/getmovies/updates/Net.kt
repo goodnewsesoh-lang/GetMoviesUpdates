@@ -22,8 +22,8 @@ object Net {
         repeat(5) {
             val c = URL(address).openConnection() as HttpURLConnection
             try {
-                c.connectTimeout = 12_000
-                c.readTimeout = 15_000
+                c.connectTimeout = 15_000
+                c.readTimeout = 20_000
                 c.instanceFollowRedirects = false
                 c.setRequestProperty("User-Agent", AGENT)
                 c.setRequestProperty("Accept-Language", "en-US,en;q=0.9")

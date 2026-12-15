@@ -23,9 +23,10 @@ object Actions {
     fun toast(c: Context, message: String) = Toast.makeText(c, message, Toast.LENGTH_LONG).show()
 
     /** The text ready to paste into WhatsApp. Stars make the title bold there. */
-    fun compose(c: Context, item: Item, details: Tmdb.Details?, trailer: String): String {
+    fun compose(c: Context, item: Item, details: Tmdb.Details?, trailer: String, summary: String = ""): String {
         val out = StringBuilder("🎬 *${item.title.replace("*", "")}*")
-        if (item.summary.isNotEmpty()) out.append("\n\n").append(item.summary)
+        val body = summary.ifEmpty { item.summary }
+        if (body.isNotEmpty()) out.append("\n\n").append(body)
         val facts = ArrayList<String>()
         if (item.releaseDate.isNotEmpty()) facts.add("📅 Release date: ${Ui.niceDate(item.releaseDate, "d MMMM yyyy")}")
         if (details != null) {

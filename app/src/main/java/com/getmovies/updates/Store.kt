@@ -12,7 +12,10 @@ data class Kept(
     val posted: Boolean = false,
     val remind: Boolean = false,
     val reminded: Int = 0,
-    val changed: Long = 0
+    val changed: Long = 0,
+    val summary: String = "",
+    val summaryLabel: String = "",
+    val summarized: Long = 0
 )
 
 object Store {
@@ -31,7 +34,8 @@ object Store {
         readArray("kept.json") {
             val i = Item.fromJson(it.getJSONObject("item"))
             kept[i.id] = Kept(i, it.optBoolean("saved"), it.optBoolean("posted"),
-                it.optBoolean("remind"), it.optInt("reminded"), it.optLong("changed"))
+                it.optBoolean("remind"), it.optInt("reminded"), it.optLong("changed"),
+                it.optString("summary"), it.optString("sumLabel"), it.optLong("sumTime"))
         }
         readArray("seen.json") { seen[it.getString("id")] = it.getLong("t") }
         loaded = true
@@ -66,7 +70,9 @@ object Store {
             kept.values.forEach {
                 a.put(JSONObject().put("item", it.item.toJson()).put("saved", it.saved)
                     .put("posted", it.posted).put("remind", it.remind)
-                    .put("reminded", it.reminded).put("changed", it.changed))
+                    .put("reminded", it.reminded).put("changed", it.changed)
+                    .put("summary", it.summary).put("sumLabel", it.summaryLabel)
+                    .put("sumTime", it.summarized))
             }
         })
     }
@@ -84,12 +90,15 @@ object Store {
     fun keptList(): List<Kept> = kept.values.sortedByDescending { it.changed }
 
     @Synchronized
+    fun summaries(): List<Kept> = kept.values.filter { it.summary.isNotEmpty() }.sortedByDescending { it.summarized }
+
+    @Synchronized
     fun isPosted(id: String) = kept[id]?.posted == true
 
     @Synchronized
     fun change(item: Item, edit: (Kept) -> Kept) {
         val now = edit(kept[item.id] ?: Kept(item)).copy(changed = System.currentTimeMillis())
-        if (now.saved || now.posted || now.remind) kept[item.id] = now else kept.remove(item.id)
+        if (now.saved || now.posted || now.remind || now.summary.isNotEmpty()) kept[item.id] = now else kept.remove(item.id)
         saveKept()
     }
 
@@ -141,7 +150,11 @@ object Store {
         val incoming = list.map { it.id }.toSet()
         for (old in items.values.filter { it.isTmdb && it.id !in incoming }.toList()) {
             val left = old.tags - groupTags
-            if (left.any { it in Tag.KINDS }) items[old.id] = old.copy(tags = left) else items.remove(old.id)
+            if (left.any { it in Tag.KINDS }) {
+                items[old.id] = old.copy(tags = left, rank = if (group == "trending") 0 else old.rank)
+            } else {
+                items.remove(old.id)
+            }
         }
         for (n in list) {
             // "Seen" is tracked per group, so a known title that starts trending is still news.
@@ -151,7 +164,8 @@ object Store {
             val old = items[n.id]
             val others = (old?.tags ?: emptySet()) - groupTags
             val first = if (isNew) n.firstSeen else (seen[mark] ?: n.firstSeen)
-            items[n.id] = n.copy(tags = n.tags + others, firstSeen = first, time = first)
+            val rank = if (group == "trending") n.rank else (old?.rank ?: 0)
+            items[n.id] = n.copy(tags = n.tags + others, firstSeen = first, time = first, rank = rank)
             if (isNew) fresh.add(items.getValue(n.id))
         }
         return fresh

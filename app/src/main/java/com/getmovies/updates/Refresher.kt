@@ -58,7 +58,7 @@ object Refresher {
         synchronized(lock) {
             val fresh = ArrayList<Item>()
             val enabled = Sources.ALL.filter { Prefs.sourceOn(c, it) }
-            val pool = Executors.newFixedThreadPool(3)
+            val pool = Executors.newFixedThreadPool(2)
             val results = try {
                 pool.invokeAll(enabled.map { s -> Callable { fetch(c, s) } }).map { it.get() }
             } finally {
@@ -86,6 +86,11 @@ object Refresher {
             }
             fresh.addAll(tmdb(c, background))
             Store.finishRefresh()
+            try {
+                Trends.refresh(c)
+            } catch (_: Exception) {
+                // Trends are a bonus; a problem here must not stop the rest.
+            }
             if (worked > 0) Prefs.setLong(c, "last_refresh", System.currentTimeMillis())
             fillPictures(c)
             if (background) {
@@ -96,6 +101,34 @@ object Refresher {
     }
 
     private fun fetch(c: Context, s: Source): Fetched {
+        var r = fetchOnce(c, s)
+        // One more try for slow or unstable connections, unless the site said no.
+        if (r.items == null && !r.unchanged && !r.error.contains("answered 4")) {
+            try {
+                Thread.sleep(1500)
+            } catch (_: InterruptedException) {
+            }
+            r = fetchOnce(c, s)
+        }
+        return r
+    }
+
+    fun reason(e: Throwable): String {
+        val m = e.message ?: ""
+        val code = Regex("answered (\\d{3})").find(m)?.groupValues?.get(1)
+        return when {
+            e is java.net.UnknownHostException -> "can't reach the site (internet problem or site blocked)"
+            e is java.net.SocketTimeoutException -> "the site is too slow to answer"
+            e is javax.net.ssl.SSLException -> "secure connection failed"
+            e is java.net.ConnectException -> "connection refused"
+            code != null -> "the site answered $code"
+            m.contains("no updates found") -> "no updates found in the feed"
+            e is org.xmlpull.v1.XmlPullParserException -> "the feed could not be read"
+            else -> m.take(60).ifEmpty { e.javaClass.simpleName }
+        }
+    }
+
+    private fun fetchOnce(c: Context, s: Source): Fetched {
         return try {
             var url = s.url
             if (s.youtube) url = youtubeFeed(c, s)
@@ -126,7 +159,7 @@ object Refresher {
                 .filter { now - it.time < 14 * DAY }
             Fetched(s, items, false, response.etag, response.modified)
         } catch (e: Exception) {
-            Fetched(s, null, false, error = e.message ?: e.javaClass.simpleName)
+            Fetched(s, null, false, error = reason(e))
         }
     }
 
@@ -174,9 +207,8 @@ object Refresher {
             fresh.distinctBy { it.id }
         } catch (e: Exception) {
             // Never show the address here: it contains the key.
-            val reason = if (e.message?.contains("401") == true) "the key was not accepted"
-            else "check your connection"
-            Prefs.setStr(c, "status_tmdb", "Couldn't load: $reason")
+            val why = if (e.message?.contains("401") == true) "the key was not accepted" else reason(e)
+            Prefs.setStr(c, "status_tmdb", "Couldn't load: $why")
             fresh
         }
     }

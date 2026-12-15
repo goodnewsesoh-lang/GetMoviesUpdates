@@ -1,6 +1,7 @@
 package com.getmovies.updates
 
 import android.content.Context
+import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URLEncoder
 import java.text.SimpleDateFormat
@@ -42,8 +43,8 @@ object Tmdb {
     private fun format(d: Date) = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(d)
 
     fun trending(c: Context): List<Item> =
-        list(c, "trending/movie/day", "", "movie", setOf(Tag.TRENDING)) +
-            list(c, "trending/tv/day", "", "tv", setOf(Tag.TRENDING))
+        list(c, "trending/movie/day", "", "movie", setOf(Tag.TRENDING), true) +
+            list(c, "trending/tv/day", "", "tv", setOf(Tag.TRENDING), true)
 
     fun upcoming(c: Context): List<Item> {
         val cal = Calendar.getInstance()
@@ -72,7 +73,9 @@ object Tmdb {
         return all.values.toList()
     }
 
-    private fun list(c: Context, path: String, query: String, type: String, kinds: Set<String>): List<Item> {
+    private fun list(
+        c: Context, path: String, query: String, type: String, kinds: Set<String>, ranked: Boolean = false
+    ): List<Item> {
         val results = call(c, path, query).getJSONArray("results")
         val out = ArrayList<Item>()
         val now = System.currentTimeMillis()
@@ -98,13 +101,38 @@ object Tmdb {
                 tags = kinds + media,
                 tmdbType = type,
                 tmdbId = id,
-                releaseDate = release
+                releaseDate = release,
+                rank = if (ranked) n + 1 else 0,
+                popularity = o.optDouble("popularity", 0.0)
             ))
         }
         return out
     }
 
     private fun text(o: JSONObject, key: String) = if (o.isNull(key)) "" else o.optString(key)
+
+    private fun pickTrailer(a: JSONArray?): String {
+        if (a == null) return ""
+        var trailer = ""
+        var score = -1
+        for (i in 0 until a.length()) {
+            val v = a.getJSONObject(i)
+            if (v.optString("site") != "YouTube") continue
+            val s = when (v.optString("type")) {
+                "Trailer" -> 3
+                "Teaser" -> 2
+                else -> 0
+            } + if (v.optBoolean("official")) 1 else 0
+            if (s >= 2 && s > score) {
+                score = s
+                trailer = v.optString("key")
+            }
+        }
+        return trailer
+    }
+
+    fun trailerKey(c: Context, item: Item): String =
+        pickTrailer(call(c, "${item.tmdbType}/${item.tmdbId}/videos", "").optJSONArray("results"))
 
     fun details(c: Context, item: Item): Details {
         val o = call(c, "${item.tmdbType}/${item.tmdbId}", "&append_to_response=videos,watch/providers")
@@ -118,23 +146,7 @@ object Tmdb {
         val seasons = o.optInt("number_of_seasons")
         if (item.tmdbType == "tv" && seasons > 0) runtime = if (seasons == 1) "1 season" else "$seasons seasons"
 
-        var trailer = ""
-        var score = -1
-        o.optJSONObject("videos")?.optJSONArray("results")?.let { a ->
-            for (i in 0 until a.length()) {
-                val v = a.getJSONObject(i)
-                if (v.optString("site") != "YouTube") continue
-                val s = when (v.optString("type")) {
-                    "Trailer" -> 3
-                    "Teaser" -> 2
-                    else -> 0
-                } + if (v.optBoolean("official")) 1 else 0
-                if (s >= 2 && s > score) {
-                    score = s
-                    trailer = v.optString("key")
-                }
-            }
-        }
+        val trailer = pickTrailer(o.optJSONObject("videos")?.optJSONArray("results"))
 
         val country = o.optJSONObject("watch/providers")?.optJSONObject("results")
             ?.optJSONObject(Prefs.country(c))
