@@ -78,3 +78,18 @@ jobs:
         with:
           name: GetMoviesUpdates-APK
           path: app/build/outputs/apk/release/app-release.apk
+
+      - name: Publish the APK for direct download
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          cp app/build/outputs/apk/release/app-release.apk GetMoviesUpdates.apk
+          NOTES="Build $RUN_NUMBER. Download GetMoviesUpdates.apk and install it over the old app."
+          if gh release view latest > /dev/null 2>&1; then
+            gh release upload latest GetMoviesUpdates.apk --clobber
+            gh release edit latest --notes "$NOTES"
+          else
+            gh release create latest GetMoviesUpdates.apk --title "Get Movies Updates (latest)" --notes "$NOTES" --latest
+          fi
