@@ -148,7 +148,7 @@ object Actions {
         }
     }
 
-    private fun write(c: Context, source: File) {
+    fun write(c: Context, source: File) {
         val ext = extension(source) ?: throw IllegalStateException("Not a picture")
         val mime = Images.mime(source)
         val name = "GM_${System.currentTimeMillis()}.$ext"

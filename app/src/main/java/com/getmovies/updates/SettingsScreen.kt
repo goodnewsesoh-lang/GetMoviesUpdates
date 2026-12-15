@@ -115,6 +115,11 @@ class SettingsScreen(private val a: MainActivity) : Screen {
             battery()
         }
 
+        val tools = card("Tools")
+        link(tools, "Post Maker", "Make pictures with captions for your posts. Works without internet") {
+            a.startActivity(Intent(a, PostMakerActivity::class.java))
+        }
+
         val copy = card("Copying and sharing")
         toggle(copy, "Add the source name", "", Prefs.bool(a, "copy_source", true)) {
             Prefs.setBool(a, "copy_source", it)
